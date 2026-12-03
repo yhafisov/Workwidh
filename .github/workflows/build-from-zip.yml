@@ -1,0 +1,45 @@
+name: Build WorkShift from ZIP
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-from-zip.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract app project
+        run: |
+          shopt -s nullglob
+          archives=(WorkShift*.zip)
+          if [ "${#archives[@]}" -ne 1 ]; then
+            echo 'Upload exactly one WorkShift ZIP in the repository root.'
+            exit 1
+          fi
+          mkdir source
+          unzip -q "${archives[0]}" -d source
+          test -f source/settings.gradle
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test and build APK
+        working-directory: source
+        run: |
+          bash tests/run.sh
+          gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WorkShift-APK
+          path: source/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          

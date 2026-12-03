@@ -14,15 +14,34 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract app project
         run: |
+          set -euo pipefail
           shopt -s nullglob
           archives=(WorkShift*.zip)
-          if [ "${#archives[@]}" -ne 1 ]; then
-            echo 'Upload exactly one WorkShift ZIP in the repository root.'
+          if [ "${#archives[@]}" -eq 0 ]; then
+            echo 'No WorkShift ZIP found. Upload it to the repository root.'
+            ls -la
             exit 1
           fi
-          mkdir source
-          unzip -q "${archives[0]}" -d source
-          test -f source/settings.gradle
+          archive=$(printf '%s\n' "${archives[@]}" | sort -V | tail -n 1)
+          echo "Building: $archive"
+          if [ "${#archives[@]}" -gt 1 ]; then
+            echo 'Multiple ZIPs found; using the highest version by filename.'
+          fi
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          unzip -q "$archive" -d "$tmp"
+          mapfile -d '' projects < <(find "$tmp" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print0)
+          if [ "${#projects[@]}" -ne 1 ]; then
+            echo 'Expected exactly one Android Gradle project in the archive.'
+            find "$tmp" -maxdepth 3 -type f
+            exit 1
+          fi
+          project=$(dirname "${projects[0]}")
+          mkdir -p source
+          cp -a "$project/." source/
+          test -f source/app/build.gradle
+          test -f source/tests/run.sh
+          echo 'Project extracted successfully.'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
